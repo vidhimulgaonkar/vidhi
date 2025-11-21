@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Password Checker — Single File</title>
+<style>
+  :root{
+    --bg:#f6f7fb; --card:#ffffff; --muted:#6b7280; --accent:#2563eb;
+    --danger:#ef4444; --ok:#10b981; --glass: rgba(0,0,0,0.03);
+    font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+  }
+  body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:linear-gradient(180deg,var(--bg),#eef2ff);padding:2rem;}
+  .card{width:100%;max-width:560px;background:var(--card);border-radius:12px;box-shadow:0 6px 18px rgba(16,24,40,0.08);padding:1.25rem;}
+  h1{margin:0 0 0.25rem 0;font-size:1.25rem;}
+  p.lead{margin:0 0 1rem 0;color:var(--muted);font-size:0.95rem;}
+  .field{display:grid;grid-template-columns:1fr auto;gap:0.5rem;align-items:center;margin-bottom:0.75rem;}
+  input[type="password"], input[type="text"]{
+    width:100%;padding:0.6rem 0.75rem;border-radius:8px;border:1px solid #e6e9ef;background:transparent;font-size:0.95rem;
+  }
+  .btn{
+    display:inline-flex;align-items:center;gap:.5rem;padding:0.55rem 0.7rem;border-radius:8px;border:1px solid transparent;background:var(--glass);cursor:pointer;
+  }
+  .btn:active{transform:translateY(1px);}
+  .controls{display:flex;gap:.5rem;}
+  .meter{height:10px;background:#eef2ff;border-radius:999px;overflow:hidden;margin:0.5rem 0 0.6rem 0;}
+  .meter > i{display:block;height:100%;width:0%;background:linear-gradient(90deg,#ff7a7a,#ffd86b,#94f9d3,#34c4ff);transition:width 220ms ease;}
+  .strength-text{font-weight:600;font-size:0.9rem;margin-bottom:0.5rem;}
+  ul.checklist{list-style:none;padding:0;margin:0;display:grid;gap:0.45rem;font-size:0.92rem;color:var(--muted);}
+  .check{display:flex;gap:0.6rem;align-items:center;}
+  .dot{width:16px;height:16px;border-radius:4px;border:1px solid #e6e9ef;display:inline-grid;place-items:center;font-size:11px;}
+  .dot.ok{background:var(--ok);color:white;border:0;}
+  .dot.no{background:transparent;color:var(--muted);}
+  .hint{margin-top:0.75rem;color:var(--muted);font-size:0.85rem;}
+  footer{display:flex;justify-content:space-between;align-items:center;margin-top:0.9rem;}
+  small{color:var(--muted);}
+  /* responsive tweaks */
+  @media (max-width:420px){.card{padding:1rem}}
+</style>
+</head>
+<body>
+  <main class="card" aria-labelledby="title">
+    <header>
+      <h1 id="title">Password Checker</h1>
+      <p class="lead">Type a password to see strength, live requirements, and copy option.</p>
+    </header>
+
+    <div>
+      <label for="pwd" class="sr-only">Password</label>
+      <div class="field" aria-hidden="false">
+        <input id="pwd" name="password" type="password" inputmode="text" autocomplete="new-password"
+               aria-describedby="strengthDesc requirementsDesc" aria-invalid="false" placeholder="Enter a password" />
+        <div class="controls" role="group" aria-label="Password controls">
+          <button id="toggle" class="btn" type="button" aria-pressed="false" title="Show password">Show</button>
+          <button id="copyBtn" class="btn" type="button" title="Copy password">Copy</button>
+        </div>
+      </div>
+
+      <div class="strength" aria-live="polite" aria-atomic="true">
+        <div class="strength-text" id="strengthDesc">Strength: <span id="strengthLabel">—</span></div>
+        <div class="meter" aria-hidden="true"><i id="meterFill"></i></div>
+      </div>
+
+      <section aria-labelledby="reqTitle" style="margin-top:0.5rem">
+        <div id="reqTitle" class="sr-only">Password requirements</div>
+        <ul class="checklist" id="requirementsDesc">
+          <li class="check"><span class="dot no" id="cLength" aria-hidden="true">✕</span> <span>Minimum 8 characters</span></li>
+          <li class="check"><span class="dot no" id="cLower" aria-hidden="true">✕</span> <span>Lowercase letter</span></li>
+          <li class="check"><span class="dot no" id="cUpper" aria-hidden="true">✕</span> <span>Uppercase letter</span></li>
+          <li class="check"><span class="dot no" id="cNumber" aria-hidden="true">✕</span> <span>Number (0-9)</span></li>
+          <li class="check"><span class="dot no" id="cSpecial" aria-hidden="true">✕</span> <span>Special character (e.g. !@#$%)</span></li>
+        </ul>
+      </section>
+
+      <p class="hint" id="pwHint">Tip: Combine uppercase, lowercase, numbers & special characters for a strong password.</p>
+
+      <footer>
+        <small>Local check — does not transmit your password.</small>
+        <div>
+          <button id="generateBtn" class="btn" type="button" title="Generate a secure password">Generate</button>
+        </div>
+      </footer>
+    </div>
+  </main>
+
+<script>
+/* Password Checker - Single file JS
+   Features:
+   - Live checks for length, lowercase, uppercase, number, special char
+   - Strength score (0-100) -> Weak/Fair/Good/Strong
+   - Meter fill and label
+   - Show/hide toggle, copy, generate
+   - Accessible: aria-live, aria-pressed, aria-invalid updated
+*/
+
+const pwd = document.getElementById('pwd');
+const toggle = document.getElementById('toggle');
+const copyBtn = document.getElementById('copyBtn');
+const meterFill = document.getElementById('meterFill');
+const strengthLabel = document.getElementById('strengthLabel');
+const generateBtn = document.getElementById('generateBtn');
+
+const checks = {
+  length: document.getElementById('cLength'),
+  lower: document.getElementById('cLower'),
+  upper: document.getElementById('cUpper'),
+  number: document.getElementById('cNumber'),
+  special: document.getElementById('cSpecial')
+};
+
+// regex patterns
+const patterns = {
+  lower: /[a-z]/,
+  upper: /[A-Z]/,
+  number: /[0-9]/,
+  special: /[^A-Za-z0-9]/
+};
+
+function updateChecks(value){
+  // evaluate each requirement
+  const isLength = value.length >= 8;
+  const isLower = patterns.lower.test(value);
+  const isUpper = patterns.upper.test(value);
+  const isNumber = patterns.number.test(value);
+  const isSpecial = patterns.special.test(value);
+
+  toggleDot(checks.length, isLength);
+  toggleDot(checks.lower, isLower);
+  toggleDot(checks.upper, isUpper);
+  toggleDot(checks.number, isNumber);
+  toggleDot(checks.special, isSpecial);
+
+  // update aria-invalid based on minimal satisfaction (length + two other types)
+  const typesSatisfied = [isLower,isUpper,isNumber,isSpecial].filter(Boolean).length;
+  const minimalOk = isLength && typesSatisfied >= 2;
+  pwd.setAttribute('aria-invalid', (!minimalOk).toString());
+  return {isLength,isLower,isUpper,isNumber,isSpecial,typesSatisfied};
+}
+
+function toggleDot(el, ok){
+  if(ok){
+    el.classList.remove('no'); el.classList.add('ok');
+    el.textContent = '✓';
+    el.style.border = '0';
+  } else {
+    el.classList.remove('ok'); el.classList.add('no');
+    el.textContent = '✕';
+    el.style.border = '';
+  }
+}
+
+function scorePassword(value){
+  // simple scoring: start with length contribution, then add for character variety
+  let score = 0;
+  if(!value) return 0;
+
+  // length: up to 40 points (clamped)
+  const len = Math.min(value.length, 20);
+  score += Math.floor((len / 20) * 40);
+
+  // variety: each type adds up to 15 points
+  if(patterns.lower.test(value)) score += 15;
+  if(patterns.upper.test(value)) score += 15;
+  if(patterns.number.test(value)) score += 15;
+  if(patterns.special.test(value)) score += 15;
+
+  // penalize common short passwords (very naive)
+  const lowerVal = value.toLowerCase();
+  const blacklist = ['password','123456','qwerty','letmein'];
+  if(blacklist.some(b=>lowerVal.includes(b))) score = Math.max(5, score - 30);
+
+  return Math.min(100, score);
+}
+
+function strengthLabelFromScore(score){
+  if(score <= 25) return 'Very weak';
+  if(score <= 50) return 'Weak';
+  if(score <= 70) return 'Fair';
+  if(score <= 85) return 'Good';
+  return 'Strong';
+}
+
+function updateUI(){
+  const v = pwd.value;
+  const {typesSatisfied} = updateChecks(v);
+  const s = scorePassword(v);
+  meterFill.style.width = s + '%';
+  strengthLabel.textContent = strengthLabelFromScore(s) + (v ? ` (${s}%)` : '');
+  // color the meter subtly by adjusting gradient stop via width — kept to CSS gradient for simplicity
+}
+
+// interactions
+pwd.addEventListener('input', updateUI);
+
+toggle.addEventListener('click', ()=>{
+  const isPwd = pwd.type === 'password';
+  pwd.type = isPwd ? 'text' : 'password';
+  toggle.textContent = isPwd ? 'Hide' : 'Show';
+  toggle.setAttribute('aria-pressed', String(isPwd));
+  pwd.focus();
+});
+
+copyBtn.addEventListener('click', async ()=>{
+  const val = pwd.value;
+  if(!val){ copyBtn.textContent = 'No password'; setTimeout(()=>copyBtn.textContent='Copy',1200); return; }
+  try{
+    await navigator.clipboard.writeText(val);
+    copyBtn.textContent = 'Copied!';
+    setTimeout(()=>copyBtn.textContent='Copy',1200);
+  }catch(e){
+    // fallback
+    const tmp = document.createElement('textarea');
+    tmp.value = val; tmp.style.position='fixed'; tmp.style.left='-9999px';
+    document.body.appendChild(tmp); tmp.select();
+    try{ document.execCommand('copy'); copyBtn.textContent='Copied!'; } catch(e){ copyBtn.textContent='Failed'; }
+    document.body.removeChild(tmp);
+    setTimeout(()=>copyBtn.textContent='Copy',1200);
+  }
+});
+
+// generate recommended password
+generateBtn.addEventListener('click', ()=>{
+  const pw = generatePassword(14);
+  pwd.value = pw;
+  updateUI();
+  // focus and briefly highlight
+  pwd.focus();
+  pwd.select();
+});
+
+function generatePassword(length=12){
+  const lower = 'abcdefghijklmnopqrstuvwxyz';
+  const upper = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  const numbers = '0123456789';
+  const special = '!@#$%^&*()-_=+[]{};:<>/?';
+  // ensure at least one of each type
+  const all = lower + upper + numbers + special;
+  let out = '';
+  out += pick(lower); out += pick(upper); out += pick(numbers); out += pick(special);
+  for(let i=4;i<length;i++){ out += pick(all); }
+  // shuffle
+  out = out.split('').sort(()=>Math.random()-0.5).join('');
+  return out;
+}
+function pick(str){ return str[Math.floor(Math.random()*str.length)]; }
+
+// initialize
+updateUI();
+</script>
+</body>
+</html>
+
